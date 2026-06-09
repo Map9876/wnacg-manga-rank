@@ -1,0 +1,15 @@
+{
+  "name": "@wnacg-toplist/db",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WNACG Toplist Archive 数据库层",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
+  }
+}

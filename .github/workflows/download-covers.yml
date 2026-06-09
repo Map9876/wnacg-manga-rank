@@ -1,0 +1,131 @@
+name: Download Cover Images
+
+on:
+  schedule:
+    # 每天凌晨 3 点运行（在爬虫之后）
+    - cron: '0 3 * * *'
+  workflow_dispatch: # 允许手动触发
+
+jobs:
+  download-covers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install -g sharp
+
+      - name: Download and optimize covers
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_DATABASE_ID: ${{ secrets.CLOUDFLARE_DATABASE_ID }}
+        run: |
+          # 创建图片目录
+          mkdir -p images
+
+          # 从 Cloudflare D1 获取需要下载的图片列表
+          # 这里需要使用 wrangler CLI 查询数据库
+          npx wrangler d1 execute wnacg-toplist-archive --command "
+            SELECT c.id, c.cover_url, t.rank, t.period_type, t.list_date
+            FROM comics c
+            JOIN toplist_items t ON c.id = t.comic_id
+            WHERE c.local_cover_path IS NULL
+            AND t.list_date >= date('now', '-7 days')
+            ORDER BY t.list_date DESC, t.rank ASC
+            LIMIT 100
+          " --json > /tmp/cover_list.json
+
+          # 下载并优化图片
+          node -e "
+            const fs = require('fs');
+            const https = require('https');
+            const sharp = require('sharp');
+
+            const covers = JSON.parse(fs.readFileSync('/tmp/cover_list.json', 'utf8'));
+
+            async function downloadCover(cover) {
+              const dateParts = cover.list_date.split('-');
+              const dir = \`images/\${dateParts[0]}/\${dateParts[1]}/\${dateParts[2]}/\${cover.period_type}\`;
+              const filename = \`\${cover.rank}_\${cover.id}.webp\`;
+              const filepath = \`\${dir}/\${filename}\`;
+
+              // 创建目录
+              fs.mkdirSync(dir, { recursive: true });
+
+              // 下载图片
+              return new Promise((resolve, reject) => {
+                const file = fs.createWriteStream(filepath);
+                https.get(cover.cover_url, {
+                  headers: {
+                    'Referer': 'https://www.wn04.cfd/',
+                    'User-Agent': 'Mozilla/5.0'
+                  }
+                }, (response) => {
+                  // 跟随重定向
+                  if (response.statusCode === 301 || response.statusCode === 302) {
+                    https.get(response.headers.location, {
+                      headers: {
+                        'Referer': 'https://www.wn04.cfd/',
+                        'User-Agent': 'Mozilla/5.0'
+                      }
+                    }, (response2) => {
+                      response2.pipe(file);
+                      file.on('finish', async () => {
+                        file.close();
+                        // 转换为 WebP 格式
+                        await sharp(filepath)
+                          .webp({ quality: 80 })
+                          .toFile(filepath.replace('.jpg', '.webp'));
+                        fs.unlinkSync(filepath); // 删除原文件
+                        resolve(filepath.replace('.jpg', '.webp'));
+                      });
+                    });
+                  } else {
+                    response.pipe(file);
+                    file.on('finish', async () => {
+                      file.close();
+                      // 转换为 WebP 格式
+                      await sharp(filepath)
+                        .webp({ quality: 80 })
+                        .toFile(filepath.replace('.jpg', '.webp'));
+                      fs.unlinkSync(filepath); // 删除原文件
+                      resolve(filepath.replace('.jpg', '.webp'));
+                    });
+                  }
+                }).on('error', reject);
+              });
+            }
+
+            async function main() {
+              for (const cover of covers) {
+                try {
+                  const path = await downloadCover(cover);
+                  console.log(\`Downloaded: \${path}\`);
+
+                  // 更新数据库中的本地路径
+                  // 这里需要调用 wrangler 更新数据库
+                } catch (error) {
+                  console.error(\`Failed to download \${cover.id}:\`, error);
+                }
+              }
+            }
+
+            main();
+          "
+
+      - name: Commit images
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add images/
+          git diff --quiet --cached || git commit -m "Update cover images [skip ci]"
+          git push

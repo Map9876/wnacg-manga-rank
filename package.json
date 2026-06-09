@@ -1,0 +1,20 @@
+{
+  "name": "wnacg-toplist-archive",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WNACG Toplist Archive - 基于 Cloudflare Workers 和 GitHub Actions 的排行榜爬虫与展示",
+  "scripts": {
+    "dev": "pnpm -r dev",
+    "build": "pnpm -r build",
+    "deploy": "pnpm -r deploy",
+    "crawl": "cd apps/crawler && pnpm start",
+    "web": "cd apps/web && pnpm dev"
+  },
+  "devDependencies": {
+    "pnpm": "^8.15.1",
+    "typescript": "^5.0.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

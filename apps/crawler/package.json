@@ -1,0 +1,20 @@
+{
+  "name": "wnacg-toplist-crawler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WNACG 排行榜爬虫",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "wrangler build",
+    "start": "wrangler dev --local",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "cheerio": "1.0.0-rc.12"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20240117.0",
+    "typescript": "^5.0.0",
+    "wrangler": "^4.0.0"
+  }
+}
